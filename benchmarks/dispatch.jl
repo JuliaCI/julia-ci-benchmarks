@@ -31,13 +31,14 @@ function abstract_eltype_call(shapes)
 end
 bench(abstract_eltype_call, abstract_eltype_call_setup; ops = 2^16)
 
-# A small Union element type stored inline: union-split, no dispatch
+# A small Union element type stored inline: union-split, no dispatch. The elements are
+# reshuffled every sample.
 function union_split_loop_setup()
     r = SplitMix(2)
     k = rand_int(r, 2^17, 1, 3)
-    return Union{Int,Float64,Nothing}[i == 1 ? 1 : i == 2 ? 0.5 : nothing for i in k]
+    return Union{Int,Float64,Nothing}[i == 1 ? 1 : i == 2 ? 0.5 : nothing for i in k], SplitMix(202)
 end
-function union_split_loop(xs)
+function union_split_loop(xs, _)
     s = 0.0
     for x in xs
         if x !== nothing
@@ -46,7 +47,7 @@ function union_split_loop(xs)
     end
     return s
 end
-bench(union_split_loop, union_split_loop_setup; ops = 2^17)
+bench(union_split_loop, union_split_loop_setup; ops = 2^17, reset = (xs, r) -> shuffle_det!(r, xs))
 
 # An isbits Union returned from a call that is not inlined: the union return ABI (payload
 # buffer plus type tag) and union splitting at the caller. Which type comes back depends on

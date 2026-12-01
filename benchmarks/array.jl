@@ -157,16 +157,16 @@ end
 bench(cat_splat, cat_splat_setup; ops = 1024)
 
 # Stores into a Union{Missing,Float64} array (payload and type tag written separately),
-# then a bulk copy of both. One array in three regions: the first is the input and is
-# never written, so no reset is needed.
+# then a bulk copy of both. One array in three regions: the first is the input, which the
+# kernel never writes and which is reshuffled every sample.
 function union_store_copy_setup()
     b = fill!(Vector{Union{Missing,Float64}}(undef, 3 * 2^18), missing)
     for (i, x) in enumerate(rand_f64(SplitMix(12), 2^18, -1, 1))
         b[i] = x < 0 ? missing : x
     end
-    return b
+    return b, SplitMix(112)
 end
-function union_store_copy(b)
+function union_store_copy(b, _)
     n = 2^18
     @inbounds for i in 1:n
         x = b[i]
@@ -175,7 +175,7 @@ function union_store_copy(b)
     copyto!(b, 2n + 1, b, n + 1, n)
     return b
 end
-bench(union_store_copy, union_store_copy_setup; ops = 2^18)
+bench(union_store_copy, union_store_copy_setup; ops = 2^18, reset = (b, r) -> shuffle_det!(r, view(b, 1:2^18)))
 
 
 # Writes through reinterprets whose element size differs from the parent's (Int16 and
@@ -275,32 +275,34 @@ function reduce_dims(A)
 end
 bench(reduce_dims, reduce_dims_setup; ops = 4 * 64 * 64 * 32)
 
-# Logical indexing with Vector{Bool} and BitVector masks, and findall on a mask
+# Logical indexing with Vector{Bool} and BitVector masks, and findall on a mask. The
+# values and the mask are reshuffled together every sample.
 function logical_index_setup()
     r = SplitMix(26)
     x = rand_f64(r, 2^16)
     m = rand_f64(r, 2^16) .< 0.5
-    return x, Vector{Bool}(m), BitVector(m)
+    return x, Vector{Bool}(m), BitVector(m), SplitMix(126)
 end
-function logical_index(x, m, bm)
+function logical_index(x, m, bm, _)
     a = x[m]
     b = x[bm]
     return a, b, findall(m), sum(view(x, bm))
 end
-bench(logical_index, logical_index_setup; ops = 4 * 2^16, tolerance = 0.08)
+bench(logical_index, logical_index_setup; ops = 4 * 2^16, tolerance = 0.08, reset = (x, m, bm, r) -> (shuffle_det!(r, x, m); copyto!(bm, m)))
 
 # Missing values as data-frame code has them: map over two Union{Missing,Float32}
-# arrays, skipmissing reductions and filter (#54811, #55374)
+# arrays, skipmissing reductions and filter (#54811, #55374). The arrays are reshuffled
+# together every sample.
 function missing_ops_setup()
     r = SplitMix(27)
     f(x) = x < 0.1 ? missing : Float32(x)
-    return Union{Missing,Float32}[f(x) for x in rand_f64(r, 2^16)], Union{Missing,Float32}[f(x) for x in rand_f64(r, 2^16)]
+    return Union{Missing,Float32}[f(x) for x in rand_f64(r, 2^16)], Union{Missing,Float32}[f(x) for x in rand_f64(r, 2^16)], SplitMix(127)
 end
-function missing_ops(a, b)
+function missing_ops(a, b, _)
     c = map(*, a, b)
     return sum(skipmissing(a)) + count(ismissing, c), c, collect(skipmissing(c)), filter(x -> x > 0.5f0, skipmissing(b))
 end
-bench(missing_ops, missing_ops_setup; ops = 4 * 2^16)
+bench(missing_ops, missing_ops_setup; ops = 4 * 2^16, reset = (a, b, r) -> shuffle_det!(r, a, b))
 
 # A deque on a Vector: pushfirst!, insert! near the front, pop! and popfirst!, which grow
 # and shrink at both ends (#56026)
