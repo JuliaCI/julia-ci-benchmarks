@@ -261,13 +261,14 @@ end
 bench(module_bindings, module_bindings_setup; ops = 64 * 64, reset = (names, r) -> shuffle_det!(r, names))
 
 # Strings passed to C and back: the Cstring conversion and its check for NUL bytes,
-# strlen and strchr, and unsafe_string copying the result
+# strlen and strchr, and unsafe_string copying the result. The strings are reshuffled
+# every sample.
 function ccall_string_setup()
     r = SplitMix(80)
     strs = [String(UInt8.(rand_int(r, n, 0x61, 0x7a))) for n in rand_int(r, 4096, 1, 200)]
-    return strs, Vector{String}(undef, 4096)
+    return strs, Vector{String}(undef, 4096), SplitMix(280)
 end
-function ccall_string(strs, out)
+function ccall_string(strs, out, _)
     n = 0
     for (i, s) in enumerate(strs)
         n += Int(ccall(:strlen, Csize_t, (Cstring,), s))
@@ -276,7 +277,7 @@ function ccall_string(strs, out)
     end
     return n, out
 end
-bench(ccall_string, ccall_string_setup; ops = 4096)
+bench(ccall_string, ccall_string_setup; ops = 4096, reset = (strs, out, r) -> shuffle_det!(r, strs))
 
 # Large immutables passed to and returned from calls that are not inlined: twelve floats
 # returned through a hidden pointer (sret), and a struct with references among its

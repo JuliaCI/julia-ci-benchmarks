@@ -164,14 +164,15 @@ bench(collect_widen, collect_widen_setup; ops = 2 * 2^16, tolerance = 0.06, inst
 
 # Arrays as keys and hashed values: a Dict{Vector{Int}} filled and then queried with
 # equal copies (hash and isequal of arrays), and hash of Float64 vectors, mostly short,
-# a few long
+# a few long. The keys with their copies, and the Float64 vectors, are reshuffled every
+# sample, so the lengths do not repeat in a learnable order.
 function hash_arrays_setup()
     r = SplitMix(61)
     ks = [rand_int(r, n, 0, 100) for n in rand_int(r, 2048, 1, 32)]
     fs = [rand_f64(r, n) for n in [rand_int(r, 1024, 1, 64); fill(2^14, 4)]]
-    return ks, map(copy, ks), fs
+    return ks, map(copy, ks), fs, SplitMix(161)
 end
-function hash_arrays(ks, qs, fs)
+function hash_arrays(ks, qs, fs, _)
     d = Dict{Vector{Int},Int}()
     for (i, k) in enumerate(ks)
         d[k] = i
@@ -185,7 +186,8 @@ function hash_arrays(ks, qs, fs)
     end
     return d, h
 end
-bench(hash_arrays, hash_arrays_setup; ops = 2 * 2048 + 1028)
+bench(hash_arrays, hash_arrays_setup; ops = 2 * 2048 + 1028,
+      reset = (ks, qs, fs, r) -> (shuffle_det!(r, ks, qs); shuffle_det!(r, fs)))
 
 # Iterating a Dict (the scan over slots), its keys and values, then merge and filter,
 # which build new Dicts
