@@ -4,12 +4,12 @@ module CollectionsBench
 using ..Driver
 
 # Built from empty every sample, so rehash growth is included; about a fifth of the
-# lookups hit
+# lookups hit. The keys and the queries are reshuffled every sample.
 function dict_int_setup()
     r = SplitMix(1)
-    return rand_int(r, 2^16, 1, 2^18), rand_int(r, 2^16, 1, 2^18)
+    return rand_int(r, 2^16, 1, 2^18), rand_int(r, 2^16, 1, 2^18), SplitMix(101)
 end
-function dict_int(ks, qs)
+function dict_int(ks, qs, _)
     d = Dict{Int,Int}()
     for (i, k) in enumerate(ks)
         d[k] = i
@@ -20,7 +20,7 @@ function dict_int(ks, qs)
     end
     s
 end
-bench(dict_int, dict_int_setup; ops = 2^17)
+bench(dict_int, dict_int_setup; ops = 2^17, reset = (ks, qs, r) -> shuffle_det!(r, ks, qs))
 
 # Word counting: string hashing and comparison. Every occurrence is its own String, so
 # isequal compares contents rather than taking the identity fast path.
@@ -103,16 +103,17 @@ function set_ops(a, b)
 end
 bench(set_ops, set_ops_setup; ops = 2^17)
 
-# Generators, filters, zip, enumerate and flatten: all must inline to a plain loop
-iterator_compose_setup() = rand_int(SplitMix(5), 2^18, -1000, 1000)
-function iterator_compose(x)
+# Generators, filters, zip, enumerate and flatten: all must inline to a plain loop. The
+# elements, which the filters branch on, are reshuffled every sample.
+iterator_compose_setup() = (rand_int(SplitMix(5), 2^18, -1000, 1000), SplitMix(105))
+function iterator_compose(x, _)
     a = sum(v^2 for v in x if isodd(v))
     b = sum(i * v for (i, v) in enumerate(x) if v > 0)
     c = count(p -> p[1] < p[2], zip(x, Iterators.drop(x, 1)))
     d = sum(Iterators.flatten((x, x)))
     a + b + c + d
 end
-bench(iterator_compose, iterator_compose_setup; ops = 2^18)
+bench(iterator_compose, iterator_compose_setup; ops = 2^18, reset = (x, r) -> shuffle_det!(r, x))
 
 # Tuples past the inference and inlining limits (length > 32): splats, maps and
 # reductions over long heterogeneous and homogeneous tuples, new ones every iteration
@@ -129,14 +130,15 @@ end
 bench(long_tuples, long_tuples_setup; instr_tolerance = 0.02, ops = 1000)
 
 
-# findall with a predicate that folds over a 7-tuple (#56309: a cliff between N=6 and N=7)
+# findall with a predicate that folds over a 7-tuple (#56309: a cliff between N=6 and N=7).
+# The tuples are reshuffled every sample.
 has_one(t) = mapfoldl(==(1), |, t; init = false)
 function findall_tuples_setup()
     v = rand_int(SplitMix(38), 7 * 2^16, 1, 64)
-    return [ntuple(j -> v[7(i-1)+j], 7) for i in 1:2^16]
+    return [ntuple(j -> v[7(i-1)+j], 7) for i in 1:2^16], SplitMix(138)
 end
-findall_tuples(v) = findall(has_one, v)
-bench(findall_tuples, findall_tuples_setup; ops = 2^16)
+findall_tuples(v, _) = findall(has_one, v)
+bench(findall_tuples, findall_tuples_setup; ops = 2^16, reset = (v, r) -> shuffle_det!(r, v))
 
 # Reductions with init=, which take the mapfoldl path, including over zip with a view
 # (#47216, #48792, #49763)
