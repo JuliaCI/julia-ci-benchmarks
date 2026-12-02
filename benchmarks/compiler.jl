@@ -217,7 +217,10 @@ function unrolled_block_src(n)
     return """
     @inline mm(A::NTuple{$(n * n),Float64}, B::NTuple{$(n * n),Float64}) = (
         $entries,)
-    mat3(A, B) = map(+, mm(mm(A, B), A), mm(B, A))
+    function mat3(A, B)
+        X, Y = mm(mm(A, B), A), mm(B, A)
+        return ntuple(i -> X[i] + Y[i], Val($(n * n)))
+    end
     """
 end
 const UNROLLED_SRC = unrolled_block_src(8)
