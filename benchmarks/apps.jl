@@ -1294,7 +1294,11 @@ function tuple_matmul_expr(n)
     return :(@inline tuple_matmul(A::NTuple{$(n * n),Float64}, B::NTuple{$(n * n),Float64}) = ($(c...),))
 end
 @eval $(tuple_matmul_expr(16))
-@noinline tuple_mat3(A, B) = map(+, tuple_matmul(tuple_matmul(A, B), A), tuple_matmul(B, A))
+@noinline function tuple_mat3(A, B)
+    X, Y = tuple_matmul(tuple_matmul(A, B), A), tuple_matmul(B, A)
+    # `map` on tuples longer than 32 boxes the elements; this sum stays unrolled
+    return ntuple(i -> X[i] + Y[i], Val(256))
+end
 function unrolled_tuple_matmul_setup()
     r = SplitMix(384)
     return [Tuple(rand_f64(r, 256, -1, 1)) for _ in 1:32], [Tuple(rand_f64(r, 256, -1, 1)) for _ in 1:32], Vector{NTuple{256,Float64}}(undef, 32)
