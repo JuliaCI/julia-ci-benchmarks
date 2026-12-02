@@ -38,13 +38,15 @@ function interpolate(ints, floats, out)
 end
 bench(interpolate, interpolate_setup; instr_tolerance = 0.09, ops = 4096)
 
+# The strings are reshuffled every sample, so their lengths and signs do not repeat in a
+# learnable order
 function parse_numbers_setup()
     r = SplitMix(4)
     ints = string.(rand_int(r, 8192, -10^12, 10^12))
     floats = string.(rand_f64(r, 8192, -1e6, 1e6) .* exp.(rand_f64(r, 8192, -20.0, 20.0)))
-    return ints, floats
+    return ints, floats, SplitMix(104)
 end
-function parse_numbers(ints, floats)
+function parse_numbers(ints, floats, _)
     s = 0
     t = 0.0
     for v in ints
@@ -55,7 +57,7 @@ function parse_numbers(ints, floats)
     end
     s, t
 end
-bench(parse_numbers, parse_numbers_setup; ops = 16384)
+bench(parse_numbers, parse_numbers_setup; ops = 16384, reset = (ints, floats, r) -> shuffle_det!(r, ints, floats))
 
 # Shortest round-trip float printing (Ryu) and integer printing
 function print_numbers_setup()
