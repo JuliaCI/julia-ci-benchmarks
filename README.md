@@ -72,8 +72,11 @@ batch of inputs avoids both problems.
 **Inputs defeat the branch predictor.** The M4's predictor learns a repeated random
 sequence of up to ~4K branches perfectly. A branchy loop over 1000 random inputs costs the
 same as over sorted inputs, and only from ~16K inputs does the misprediction cost appear
-(7 → 18 cycles per element at 256K). So a benchmark either consumes ≥ 2^16 varied inputs
-per sample, or reshuffles them in an untimed `reset`. Inputs come from a SplitMix64
+(7 → 18 cycles per element at 256K). The M6 that CI runs on learns far longer sequences,
+and more or less of one from process to process: the 2^16 repeated branches of
+`dispatch/union_return_abi` gave it two levels a factor of two apart for the same
+instructions. So a kernel whose branches follow its input reshuffles the input in an
+untimed `reset`. Inputs come from a SplitMix64
 generator in the driver, so they are identical on every Julia version, and each
 benchmark seeds its own, so adding a benchmark never changes another's inputs.
 
@@ -146,7 +149,8 @@ per-sample reset with a fixed evaluation count, and a record format the comparis
   path it adds, not which parameter value.
 - At least ~20 µs per call, and at most ~20 ms where possible, so it gets enough samples
   within its budget (0.5 s by default).
-- Branchy code consumes ≥ 2^16 varied inputs, or reshuffles them in `reset`.
+- Code whose branches follow its input reshuffles the input in `reset`: 2^16 varied
+  inputs did not stop the M6 from learning them.
 - Allocations it means to measure escape (stored into a container from `setup`). The
   compiler removes non-escaping allocations, and inlines the finalizers of non-escaping
   objects, and both have silently emptied benchmarks here.
