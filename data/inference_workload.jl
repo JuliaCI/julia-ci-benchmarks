@@ -56,6 +56,11 @@ const muladd_float = Core.Intrinsics.muladd_float
 # The supertype of the structs below that are not numbers
 abstract type Obj end
 
+# Where `for` also asks for the measure of an iterator (julia#66094), the ones here have none
+Base.@static if Base.isdefined(Base, :measure)
+    Base.measure(::Obj, Base.@nospecialize(state)) = nothing
+end
+
 struct WorkloadError <: Exception
     what::Symbol
 end

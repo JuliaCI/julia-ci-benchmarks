@@ -41,7 +41,8 @@ function nbody(bs, _)
 end
 bench(nbody, nbody_setup; ops = 100 * 32^2, reset = (v, x) -> copyto!(v, x))
 
-# Escape-time iteration: data-dependent trip counts, complex arithmetic
+# Escape-time iteration: data-dependent trip counts, complex arithmetic. The iteration limit
+# is an argument, since the compiler may evaluate a call without any at compile time
 function mandel(c::ComplexF64, maxit)
     z = c
     for k in 1:maxit
@@ -50,14 +51,15 @@ function mandel(c::ComplexF64, maxit)
     end
     return maxit
 end
-function mandelbrot()
+mandelbrot_setup() = 80
+function mandelbrot(maxit)
     s = 0
     for j in 1:256, i in 1:256
-        s += mandel(complex(-2.2 + 3.0 * i / 256, -1.2 + 2.4 * j / 256), 80)
+        s += mandel(complex(-2.2 + 3.0 * i / 256, -1.2 + 2.4 * j / 256), maxit)
     end
     s
 end
-bench(mandelbrot; ops = 256 * 256)
+bench(mandelbrot, mandelbrot_setup; ops = 256 * 256)
 
 # Spectral norm: an implicitly defined matrix, integer-to-float conversions, dot products
 spectralnorm_setup() = carve(Float64, 200, 3)
@@ -340,7 +342,8 @@ end
 lu_checked(A, _) = lu_nopivot!(A)[end, end]
 bench(lu_checked, lu_checked_setup; ops = 160^3 ÷ 3, reset = (v, x) -> copyto!(v, x))
 
-# RK4 on the Lorenz system with tuples, the StaticArrays style without the package
+# RK4 on the Lorenz system with tuples, the StaticArrays style without the package. The
+# initial state is an argument, for the same reason as in `mandelbrot`
 lorenz(u) = (10.0 * (u[2] - u[1]), u[1] * (28.0 - u[3]) - u[2], u[1] * u[2] - 8 / 3 * u[3])
 function rk4(u, h, n)
     for _ in 1:n
@@ -352,8 +355,9 @@ function rk4(u, h, n)
     end
     return u
 end
-ode_rk4_tuples() = rk4((1.0, 0.0, 0.0), 1e-3, 2^16)
-bench(ode_rk4_tuples; ops = 2^16)
+ode_rk4_tuples_setup() = ((1.0, 0.0, 0.0),)
+ode_rk4_tuples(u) = rk4(u, 1e-3, 2^16)
+bench(ode_rk4_tuples, ode_rk4_tuples_setup; ops = 2^16)
 
 # Breadth-first search over a random sparse graph: pointer chasing and a queue
 function graph_bfs_setup()
