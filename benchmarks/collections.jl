@@ -190,9 +190,20 @@ bench(hash_arrays, hash_arrays_setup; ops = 2 * 2048 + 1028,
       reset = (ks, qs, fs, r) -> (shuffle_det!(r, ks, qs); shuffle_det!(r, fs)))
 
 # Iterating a Dict (the scan over slots), its keys and values, then merge and filter,
-# which build new Dicts
-dict_iterate_setup() = Dict(zip(rand_int(SplitMix(62), 2^15, 1, 2^40), rand_f64(SplitMix(63), 2^15)))
-function dict_iterate(d)
+# which build new Dicts. The Dict is refilled with shifted keys every sample, so the
+# scans do not meet the filled slots in a learnable order.
+function dict_iterate_setup()
+    ks, vs = rand_int(SplitMix(62), 2^15, 1, 2^40), rand_f64(SplitMix(63), 2^15)
+    return Dict(zip(ks, vs)), ks, vs, SplitMix(162)
+end
+function dict_iterate_reset(d, ks, vs, r)
+    shift = rand_int(r, 1, 0, 2^40)[1]
+    empty!(d)
+    for i in eachindex(ks)
+        d[ks[i] + shift] = vs[i]
+    end
+end
+function dict_iterate(d, _, _, _)
     s = 0.0
     for (k, v) in d
         s += v * (k & 1)
@@ -200,7 +211,7 @@ function dict_iterate(d)
     s += sum(values(d)) + sum(keys(d)) % 7
     return s, merge(d, Dict(1 => 2.0)), filter(p -> p.second > 0.5, d)
 end
-bench(dict_iterate, dict_iterate_setup; ops = 5 * 2^15)
+bench(dict_iterate, dict_iterate_setup; ops = 5 * 2^15, reset = dict_iterate_reset)
 
 # Composite keys: Tuple{Int,Symbol} hashed field by field, get! with a default function,
 # haskey for misses and pop! with a default
