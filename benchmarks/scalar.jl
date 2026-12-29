@@ -185,7 +185,9 @@ end
 bench(float_round_rem, float_round_rem_setup; ops = 6 * 2^16)
 
 # Rational{Int} arithmetic: every result is normalized by a gcd (a binary GCD over
-# trailing_zeros) and every operation checks for overflow
+# trailing_zeros) and every operation checks for overflow. The gcd loops exit after a
+# number of iterations that depends on the operands, so the elements are reshuffled
+# every sample.
 function rational_arith_setup()
     r = SplitMix(52)
     a, b, c, d = carve(Int, 2^16, 4)
@@ -193,9 +195,9 @@ function rational_arith_setup()
     b .= rand_int(r, 2^16, 1, 10^6)
     c .= rand_int(r, 2^16, -10^6, 10^6)
     d .= rand_int(r, 2^16, 1, 10^6)
-    return a, b, c, d
+    return a, b, c, d, SplitMix(152)
 end
-function rational_arith(a, b, c, d)
+function rational_arith(a, b, c, d, _)
     s = 0
     @inbounds for i in eachindex(a, b, c, d)
         p = a[i] // b[i]
@@ -204,7 +206,7 @@ function rational_arith(a, b, c, d)
     end
     return s
 end
-bench(rational_arith, rational_arith_setup; ops = 2^16)
+bench(rational_arith, rational_arith_setup; ops = 2^16, reset = (a, b, c, d, r) -> shuffle_det!(r, a, b, c, d))
 
 # Random's default generator, restarted from the same seed before every sample: the SIMD
 # bulk fill behind rand!(rng, ::Array{Float64}), scalar draws from a range (the rejection
