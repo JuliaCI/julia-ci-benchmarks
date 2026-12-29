@@ -269,4 +269,21 @@ function property_overload(vs, xs)
 end
 bench(property_overload, property_overload_setup; ops = 2^16)
 
+# A Union with references in it returned from a call that is not inlined, here the state
+# of an iterator over strings: the union is returned without a box since 1.14
+# (JuliaLang/julia#55045)
+union_return_refs_setup() = [string(i) for i in 1:2^16]
+@noinline next_item(v, i) = i > length(v) ? nothing : (v[i], i + 1)
+function union_return_refs(v)
+    n = 0
+    item = next_item(v, 1)
+    while item !== nothing
+        x, i = item
+        n += ncodeunits(x)
+        item = next_item(v, i)
+    end
+    return n
+end
+bench(union_return_refs, union_return_refs_setup; ops = 2^16)
+
 end

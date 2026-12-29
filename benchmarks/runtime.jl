@@ -371,4 +371,20 @@ function task_spawn_wait()
 end
 bench(task_spawn_wait; ops = 256)
 
+# Comparisons of small BigInts: a call into GMP that does almost nothing, so the cost of
+# the ccall itself dominates (JuliaLang/julia#64856)
+function bigint_compare_setup()
+    r = SplitMix(89)
+    a = big.(rand_int(r, 2^15, 1, 2^40))
+    return a, shuffle_det!(r, copy(a)), r
+end
+function bigint_compare(a, b, _)
+    n = 0
+    @inbounds for i in eachindex(a, b)
+        n += a[i] < b[i]
+    end
+    return n
+end
+bench(bigint_compare, bigint_compare_setup; ops = 2^15, reset = (a, b, r) -> shuffle_det!(r, a, b))
+
 end

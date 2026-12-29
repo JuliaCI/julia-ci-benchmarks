@@ -405,4 +405,53 @@ zero_matrix_setup() = ones(1024, 1024)
 zero_matrix(a) = zero(a)
 bench(zero_matrix, zero_matrix_setup; ops = 1024^2)
 
+# map, collect and broadcast of plain vectors into a new array: the loops must vectorize
+# although the destination is allocated inside the call
+function map_new_array_setup()
+    r = SplitMix(82)
+    return Int8.(rand_int(r, 2^17, -100, 100)), rand_f32(r, 2^17), rand_f32(r, 2^17)
+end
+map_new_array(a, x, y) = map(abs, a), [v for v in x], map(*, x, y), x .* y
+bench(map_new_array, map_new_array_setup; ops = 4 * 2^17)
+
+# Indexing a matrix with a short vector of rows built in the same function, one small result
+# per column. Only the error path of the bounds check needs the index vector as an object
+# (JuliaLang/julia#66279)
+matrix_index_vector_setup() = reshape(rand_f64(SplitMix(83), 2^18), 64, 2^12), 7
+function matrix_index_vector(A, step)
+    rows = [1 + (i * step) % size(A, 1) for i in 1:5]
+    s = 0.0
+    for j in axes(A, 2)
+        s += first(A[rows, j])
+    end
+    return s
+end
+bench(matrix_index_vector, matrix_index_vector_setup; ops = 2^12)
+
+# A view per column with its bounds checks, of which only two elements are read: the
+# cost of making the view
+small_views_setup() = reshape(rand_f64(SplitMix(84), 2^19), 16, 2^15)
+function small_views(A)
+    s = 0.0
+    for j in axes(A, 2)
+        s += first(view(A, :, j)) + last(view(A, 2:15, j))
+    end
+    return s
+end
+bench(small_views, small_views_setup; ops = 2 * 2^15)
+
+# cat of small arrays along the third dimension, with different numbers of dimensions
+# (JuliaLang/julia#64849)
+function cat_small_nd_setup()
+    r = SplitMix(85)
+    return reshape(rand_f64(r, 25), 1, 5, 5, 1), reshape(rand_f64(r, 25), 1, 5, 5), Vector{Array{Float64,4}}(undef, 256)
+end
+function cat_small_nd(a, b, out)
+    for i in eachindex(out)
+        out[i] = cat(a, b, b, a; dims = 3)
+    end
+    return out
+end
+bench(cat_small_nd, cat_small_nd_setup; ops = 256)
+
 end

@@ -158,4 +158,18 @@ if isdefined(Base, :CancellationTokenSource)
     bench(cancel_source_sweep, cancel_source_sweep_setup; ops = 8, metric = "time", tolerance = 0.08)
 end
 
+# Results of BigFloat arithmetic, which allocates one Memory per result and reads the
+# precision and rounding mode of the task
+function bigfloat_ops_setup()
+    r = SplitMix(90)
+    return big.(rand_f64(r, 2^10, 1, 2)), rand_int(r, 2^10, 1, 1000), Vector{BigFloat}(undef, 2^10)
+end
+function bigfloat_ops(a, b, out)
+    @inbounds for i in eachindex(a, b, out)
+        out[i] = a[i] * b[i] + a[i]
+    end
+    return out
+end
+bench(bigfloat_ops, bigfloat_ops_setup; ops = 2 * 2^10, metric = "time", tolerance = 0.15)
+
 end
