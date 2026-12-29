@@ -270,4 +270,50 @@ function bitset_ops(a, b)
 end
 bench(bitset_ops, bitset_ops_setup; ops = 3 * 2^15)
 
+# broadcast with more arguments than the method table specializes a vararg on, over integers
+# and a tuple of floats: it must not fall back to dynamic dispatch (JuliaLang/julia#64084)
+function tuple_scalar_broadcast_setup()
+    x = rand_f64(SplitMix(86), 10 * 2^13)
+    return [ntuple(j -> x[i+j], 10) for i in 0:10:length(x)-10]
+end
+function tuple_scalar_broadcast(ts)
+    s = 0.0
+    for t in ts
+        s += last(broadcast(+, 1, t, 1, t, 1, t))
+    end
+    return s
+end
+bench(tuple_scalar_broadcast, tuple_scalar_broadcast_setup; ops = 2^13)
+
+# Reductions over tuples of 2, 4 and 8 floats, which unroll to straight-line code
+function tuple_reductions_setup()
+    x = rand_f64(SplitMix(87), 2^16, -1.0, 1.0)
+    return [ntuple(j -> x[i+j], 8) for i in 0:8:2^16-8]
+end
+@noinline sumabs2_tuple(t) = sum(abs2, t)
+@noinline minimum_tuple(t) = minimum(t)
+function tuple_reductions(ts)
+    s = 0.0
+    for t in ts
+        a = (t[1], t[2], t[3], t[4])
+        s += sumabs2_tuple((t[1], t[2])) + sumabs2_tuple(a) + sumabs2_tuple(t) + minimum_tuple(a) + minimum_tuple(t)
+    end
+    return s
+end
+bench(tuple_reductions, tuple_reductions_setup; ops = 5 * 2^13)
+
+# symdiff of a BitSet with short vectors, whose duplicates must count once
+# (JuliaLang/julia#64442)
+function bitset_symdiff_setup()
+    r = SplitMix(88)
+    return BitSet(rand_int(r, 500, 1, 1000)), [rand_int(r, 32, 1, 1000) for _ in 1:256], Vector{BitSet}(undef, 256)
+end
+function bitset_symdiff(s, vs, out)
+    for i in eachindex(vs, out)
+        out[i] = symdiff(s, vs[i])
+    end
+    return out
+end
+bench(bitset_symdiff, bitset_symdiff_setup; ops = 256)
+
 end
